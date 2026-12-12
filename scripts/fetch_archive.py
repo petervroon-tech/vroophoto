@@ -28,12 +28,20 @@ CTX = ssl.create_default_context()
 HEADERS = {"User-Agent": "VroophotoArchiveBot/1.0 (+https://petervroon-tech.github.io/vroophoto/)"}
 
 
-def fetch_json(url: str):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25, context=CTX) as resp:
-        total_pages = int(resp.headers.get("X-WP-TotalPages", "1"))
-        data = json.loads(resp.read().decode("utf-8"))
-        return data, total_pages
+def fetch_json(url: str, retries: int = 3):
+    import time
+    last_err = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=30, context=CTX) as resp:
+                total_pages = int(resp.headers.get("X-WP-TotalPages", "1"))
+                data = json.loads(resp.read().decode("utf-8"))
+                return data, total_pages
+        except Exception as e:
+            last_err = e
+            time.sleep(1.5 * (attempt + 1))
+    raise last_err
 
 
 def fetch_text(url: str) -> str:
@@ -98,8 +106,12 @@ def extract_youtube_ids(html_str: str):
     return found
 
 
-def fetch_wp_paginated(base_url: str, max_workers: int = 6):
-    first_data, total_pages = fetch_json(f"{base_url}&page=1")
+def fetch_wp_paginated(base_url: str, max_workers: int = 2):
+    try:
+        first_data, total_pages = fetch_json(f"{base_url}&page=1")
+    except Exception as e:
+        print(f"  ⚠️ Fout pagina 1 ({base_url}): {e}")
+        return []
     all_rows = list(first_data)
     if total_pages <= 1:
         return all_rows
@@ -125,9 +137,26 @@ def normalize_filename_title(raw_title: str) -> str:
 
 
 def main():
+    out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
     items = []
     seen_urls = set()
     yt_ids_found = set()
+
+    # Bestaande archiefdata inladen zodat eerdere items behouden blijven bij tijdelijke netwerkfouten
+    if os.path.exists(out_path):
+        try:
+            with open(out_path, "r", encoding="utf-8") as f:
+                existing = json.load(f).get("items", [])
+            for it in existing:
+                u = it.get("full_url")
+                if u and u not in seen_urls:
+                    seen_urls.add(u)
+                    items.append(it)
+                    if it.get("embed_id"):
+                        yt_ids_found.add(it["embed_id"])
+            print(f"📦 Bestaand archief geladen: {len(items)} items")
+        except Exception as e:
+            print(f"  ⚠️ Kon bestaand archief niet laden: {e}")
 
     # 1. petervroon.nl posts & pages
     print("📥 Ophalen petervroon.nl posts & pages...")
@@ -251,7 +280,7 @@ def main():
     ad_media_all = []
     for query in ["Peter Vroon", "Vroonphoto"]:
         q_enc = urllib.parse.quote(query)
-        rows = fetch_wp_paginated(f"https://www.apeldoorndirect.nl/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=6)
+        rows = fetch_wp_paginated(f"https://www.apeldoorndirect.nl/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=2)
         print(f"  Apeldoorn Direct media '{query}': {len(rows)} items")
         ad_media_all.extend(rows)
 
@@ -292,7 +321,50 @@ def main():
             "description": (caption or parent.get("excerpt") or "")[:180],
         })
 
-    # 5. YouTube RSS feed van Peter Vroon
+    # 5. GIGANT.nl media (concert/muziek foto's van Peter Vroon)
+    print("🎸 Ophalen GIGANT.nl media (Peter Vroon)...")
+    for query in ["Vroon", "petervroon"]:
+        try:
+            q_enc = urllib.parse.quote(query)
+            g_rows = fetch_wp_paginated(f"https://www.gigant.nl/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=3)
+            for m in g_rows:
+                mtype = m.get("media_type", "image")
+                src = m.get("source_url", "")
+                if not src or src in seen_urls or mtype not in ("image", "video"):
+                    continue
+                raw_title = clean_text(m.get("title", {}).get("rendered", ""))
+                alt = clean_text(m.get("alt_text", ""))
+                caption = clean_text(m.get("caption", {}).get("rendered", ""))
+                blob = f"{raw_title} {alt} {caption} {src}".lower()
+                if not any(k in blob for k in ["vroon", "vroonphoto", "vroophoto"]):
+                    continue
+                seen_urls.add(src)
+                title = alt or caption or normalize_filename_title(raw_title) or "GIGANT Apeldoorn (Peter Vroon)"
+                sizes = m.get("media_details", {}).get("sizes", {})
+                thumb = (
+                    sizes.get("medium_large", {}).get("source_url")
+                    or sizes.get("medium", {}).get("source_url")
+                    or sizes.get("large", {}).get("source_url")
+                    or src
+                )
+                df = parse_date_fields(m.get("date", "2024-01-01"))
+                items.append({
+                    "id": f"gigant-{m['id']}",
+                    "type": "video" if mtype == "video" else "photo",
+                    "title": title[:120],
+                    **df,
+                    "category": "Muziek & Dans",
+                    "source": "GIGANT.nl",
+                    "thumb_url": thumb,
+                    "full_url": src,
+                    "embed_id": None,
+                    "post_url": m.get("link") or src,
+                    "description": caption[:180],
+                })
+        except Exception as e:
+            print(f"  ⚠️ GIGANT.nl ({query}) fout: {e}")
+
+    # 6. YouTube RSS feed van Peter Vroon
     channel_ids = set()
     for yid in list(yt_ids_found)[:5]:
         try:
