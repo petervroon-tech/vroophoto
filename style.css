@@ -216,28 +216,37 @@ body {
   color: var(--neon-cyan);
 }
 
-/* Group Bar */
-.group-bar {
+/* Compact Filter Bar */
+.compact-filter-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 1280px;
   margin: 0 auto;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 2px;
 }
 
-.group-bar::-webkit-scrollbar {
-  display: none;
+.filter-trigger.active {
+  background: rgba(0, 242, 254, 0.18);
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
 }
 
-.group-label {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  margin-right: 2px;
+/* Picker Modals */
+.picker-card {
+  max-width: 560px;
+}
+
+.picker-subtitle {
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+  color: var(--neon-cyan);
+}
+
+.picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Main Content */
@@ -321,14 +330,15 @@ body {
 }
 
 .status-pill {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: var(--pill-radius);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--subtle-border);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 

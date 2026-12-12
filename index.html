@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#060913" />
   <title>Vroonphoto — Peter Vroon Foto &amp; Video Archief</title>
-  <meta name="description" content="Alle foto's en video's van Peter Vroon (Vroonphoto) gebundeld per jaar, categorie, maand en weekdag." />
+  <meta name="description" content="Alle foto's en video's van Peter Vroon (Vroonphoto) gebundeld per jaar, maand en categorie." />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -43,40 +43,18 @@
       </div>
     </div>
 
-    <div class="group-bar" role="group" aria-label="Bundel weergave">
-      <span class="group-label">Bundel:</span>
-      <button class="pill-chip active" data-group="none" type="button">Tijdlijn</button>
-      <button class="pill-chip" data-group="year" type="button">Per Jaar</button>
-      <button class="pill-chip" data-group="category" type="button">Per Categorie</button>
-      <button class="pill-chip" data-group="month" type="button">Per Maand</button>
-      <button class="pill-chip" data-group="weekday" type="button">Per Weekdag</button>
+    <div class="compact-filter-bar">
+      <button id="btn-open-years" class="pill-btn filter-trigger" type="button">
+        📅 <span id="label-years">Jaren</span>
+      </button>
+      <button id="btn-open-categories" class="pill-btn filter-trigger" type="button">
+        🏷 <span id="label-category">Categorie</span>
+      </button>
+      <span id="results-summary" class="status-pill">Laden...</span>
     </div>
   </header>
 
   <main class="app-main">
-    <section class="filters-panel glass-surface" aria-label="Archieffilters">
-      <div class="filter-row">
-        <span class="filter-title">Jaar</span>
-        <div id="filter-year" class="pill-strip"></div>
-      </div>
-      <div class="filter-row">
-        <span class="filter-title">Categorie</span>
-        <div id="filter-category" class="pill-strip"></div>
-      </div>
-      <div class="filter-row">
-        <span class="filter-title">Maand</span>
-        <div id="filter-month" class="pill-strip"></div>
-      </div>
-      <div class="filter-row">
-        <span class="filter-title">Weekdag</span>
-        <div id="filter-weekday" class="pill-strip"></div>
-      </div>
-    </section>
-
-    <section class="status-bar" aria-live="polite">
-      <div id="results-summary" class="status-pill">Archief laden...</div>
-    </section>
-
     <section id="gallery-container" class="gallery-container" aria-label="Foto en video overzicht">
       <div class="loading-card glass-surface">
         <div class="spinner" aria-hidden="true"></div>
@@ -90,6 +68,37 @@
       </button>
     </div>
   </main>
+
+  <!-- Jaren & Maanden Picker Modal -->
+  <div id="years-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="years-modal-title">
+    <div class="modal-card picker-card glass-surface">
+      <div class="modal-header">
+        <span class="pill-badge">📅 Jaren &amp; Maanden</span>
+        <button id="years-close" class="pill-btn subtle" type="button" aria-label="Sluiten">✕ Klaar</button>
+      </div>
+      <div class="modal-body">
+        <h2 id="years-modal-title">Kies een jaar</h2>
+        <div id="picker-years" class="picker-grid"></div>
+
+        <h3 class="picker-subtitle">Kies een maand</h3>
+        <div id="picker-months" class="picker-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Categorie Picker Modal -->
+  <div id="categories-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="categories-modal-title">
+    <div class="modal-card picker-card glass-surface">
+      <div class="modal-header">
+        <span class="pill-badge">🏷 Categorieën</span>
+        <button id="categories-close" class="pill-btn subtle" type="button" aria-label="Sluiten">✕ Sluiten</button>
+      </div>
+      <div class="modal-body">
+        <h2 id="categories-modal-title">Kies een categorie</h2>
+        <div id="picker-categories" class="picker-grid"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Lightbox / Video Modal -->
   <div id="media-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -125,8 +134,9 @@
         <h2 id="info-modal-title">Over Vroonphoto</h2>
         <p class="modal-desc">
           Alle openbare foto's en video's van <strong>Peter Vroon</strong> (<em>Vroonphoto</em>) gebundeld vanaf
-          <code>petervroon.nl</code>, <code>Apeldoorn Direct</code> en <code>YouTube</code> — overzichtelijk
-          gerangschikt per jaar, categorie, maand en weekdag.
+          <code>petervroon.nl</code>, <code>Apeldoorn Direct</code>, <code>GIGANT.nl</code>,
+          <code>BluesMagazine.nl</code>, <code>Maxazine.nl</code> en <code>YouTube</code> — overzichtelijk
+          per jaar, maand en categorie.
         </p>
         <div id="version-details" class="version-box">
           <p>Versie-informatie laden...</p>

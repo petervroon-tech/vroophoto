@@ -3,9 +3,6 @@
     "Januari", "Februari", "Maart", "April", "Mei", "Juni",
     "Juli", "Augustus", "September", "Oktober", "November", "December"
   ];
-  const WEEKDAYS_ORDER = [
-    "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"
-  ];
   const BATCH_SIZE = 40;
 
   const state = {
@@ -15,10 +12,8 @@
     visibleCount: BATCH_SIZE,
     type: "all",
     year: "all",
-    category: "all",
     month: "all",
-    weekday: "all",
-    groupBy: "none",
+    category: "all",
     query: "",
     modalIndex: -1,
   };
@@ -27,14 +22,21 @@
     searchInput: document.getElementById("search-input"),
     btnReset: document.getElementById("btn-reset-filters"),
     btnInfo: document.getElementById("btn-info"),
-    filterYear: document.getElementById("filter-year"),
-    filterCategory: document.getElementById("filter-category"),
-    filterMonth: document.getElementById("filter-month"),
-    filterWeekday: document.getElementById("filter-weekday"),
+    btnOpenYears: document.getElementById("btn-open-years"),
+    btnOpenCategories: document.getElementById("btn-open-categories"),
+    labelYears: document.getElementById("label-years"),
+    labelCategory: document.getElementById("label-category"),
     summary: document.getElementById("results-summary"),
     gallery: document.getElementById("gallery-container"),
     loadMoreWrap: document.getElementById("load-more-wrap"),
     btnLoadMore: document.getElementById("btn-load-more"),
+    yearsModal: document.getElementById("years-modal"),
+    yearsClose: document.getElementById("years-close"),
+    pickerYears: document.getElementById("picker-years"),
+    pickerMonths: document.getElementById("picker-months"),
+    categoriesModal: document.getElementById("categories-modal"),
+    categoriesClose: document.getElementById("categories-close"),
+    pickerCategories: document.getElementById("picker-categories"),
     mediaModal: document.getElementById("media-modal"),
     modalClose: document.getElementById("modal-close"),
     modalTypeBadge: document.getElementById("modal-type-badge"),
@@ -68,7 +70,7 @@
     return map;
   }
 
-  function renderFilterStrip(container, options, activeVal, onSelect) {
+  function renderPickerButtons(container, options, activeVal, onSelect) {
     container.innerHTML = "";
     for (const opt of options) {
       const btn = document.createElement("button");
@@ -80,55 +82,85 @@
     }
   }
 
-  function renderAllFilters() {
-    // Basis-set op basis van gekozen mediatype (all/photo/video)
+  function renderYearsAndMonthsPicker() {
     const baseItems = state.type === "all"
       ? state.allItems
       : state.allItems.filter((i) => i.type === state.type);
 
-    // Jaren (nieuwste eerst)
+    // Jaren
     const yearCounts = countBy(baseItems, (i) => String(i.year));
     const years = Array.from(yearCounts.keys()).sort((a, b) => Number(b) - Number(a));
-    renderFilterStrip(
-      els.filterYear,
-      [{ value: "all", label: "Alle", count: baseItems.length }, ...years.map((y) => ({ value: y, label: y, count: yearCounts.get(y) }))],
+    renderPickerButtons(
+      els.pickerYears,
+      [{ value: "all", label: "Alle jaren", count: baseItems.length }, ...years.map((y) => ({ value: y, label: y, count: yearCounts.get(y) }))],
       state.year,
-      (val) => { state.year = val; applyFilters(); }
+      (val) => {
+        state.year = val;
+        applyFilters();
+        renderYearsAndMonthsPicker();
+      }
     );
 
-    // Categorieën (meeste items eerst)
-    const catCounts = countBy(baseItems, (i) => i.category);
-    const cats = Array.from(catCounts.keys()).sort((a, b) => catCounts.get(b) - catCounts.get(a));
-    renderFilterStrip(
-      els.filterCategory,
-      [{ value: "all", label: "Alle", count: baseItems.length }, ...cats.map((c) => ({ value: c, label: c, count: catCounts.get(c) }))],
-      state.category,
-      (val) => { state.category = val; applyFilters(); }
-    );
-
-    // Maanden (Januari .. December)
-    const monthCounts = countBy(baseItems, (i) => i.month_name);
-    renderFilterStrip(
-      els.filterMonth,
+    // Maanden (afgestemd op gekozen jaar!)
+    const yearItems = state.year === "all"
+      ? baseItems
+      : baseItems.filter((i) => String(i.year) === String(state.year));
+    const monthCounts = countBy(yearItems, (i) => i.month_name);
+    renderPickerButtons(
+      els.pickerMonths,
       [
-        { value: "all", label: "Alle", count: baseItems.length },
+        { value: "all", label: "Alle maanden", count: yearItems.length },
         ...MONTHS_ORDER.filter((m) => monthCounts.has(m)).map((m) => ({ value: m, label: m, count: monthCounts.get(m) }))
       ],
       state.month,
-      (val) => { state.month = val; applyFilters(); }
+      (val) => {
+        state.month = val;
+        applyFilters();
+        renderYearsAndMonthsPicker();
+      }
     );
+  }
 
-    // Weekdagen (Maandag .. Zondag)
-    const dayCounts = countBy(baseItems, (i) => i.weekday_name);
-    renderFilterStrip(
-      els.filterWeekday,
-      [
-        { value: "all", label: "Alle", count: baseItems.length },
-        ...WEEKDAYS_ORDER.filter((d) => dayCounts.has(d)).map((d) => ({ value: d, label: d, count: dayCounts.get(d) }))
-      ],
-      state.weekday,
-      (val) => { state.weekday = val; applyFilters(); }
+  function renderCategoriesPicker() {
+    const baseItems = state.type === "all"
+      ? state.allItems
+      : state.allItems.filter((i) => i.type === state.type);
+
+    const catCounts = countBy(baseItems, (i) => i.category);
+    const cats = Array.from(catCounts.keys()).sort((a, b) => catCounts.get(b) - catCounts.get(a));
+    renderPickerButtons(
+      els.pickerCategories,
+      [{ value: "all", label: "Alle categorieën", count: baseItems.length }, ...cats.map((c) => ({ value: c, label: c, count: catCounts.get(c) }))],
+      state.category,
+      (val) => {
+        state.category = val;
+        applyFilters();
+        els.categoriesModal.classList.add("hidden");
+      }
     );
+  }
+
+  function updateTriggerLabels() {
+    // Jaren & Maanden knop
+    if (state.year === "all" && state.month === "all") {
+      els.labelYears.textContent = "Jaren";
+      els.btnOpenYears.classList.remove("active");
+    } else {
+      const parts = [];
+      if (state.year !== "all") parts.push(state.year);
+      if (state.month !== "all") parts.push(state.month);
+      els.labelYears.textContent = parts.join(" • ");
+      els.btnOpenYears.classList.add("active");
+    }
+
+    // Categorie knop
+    if (state.category === "all") {
+      els.labelCategory.textContent = "Categorie";
+      els.btnOpenCategories.classList.remove("active");
+    } else {
+      els.labelCategory.textContent = state.category;
+      els.btnOpenCategories.classList.add("active");
+    }
   }
 
   function applyFilters() {
@@ -136,9 +168,8 @@
     state.filtered = state.allItems.filter((item) => {
       if (state.type !== "all" && item.type !== state.type) return false;
       if (state.year !== "all" && String(item.year) !== String(state.year)) return false;
-      if (state.category !== "all" && item.category !== state.category) return false;
       if (state.month !== "all" && item.month_name !== state.month) return false;
-      if (state.weekday !== "all" && item.weekday_name !== state.weekday) return false;
+      if (state.category !== "all" && item.category !== state.category) return false;
       if (q) {
         const hay = `${item.title} ${item.category} ${item.source} ${item.description} ${item.date}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -147,10 +178,10 @@
     });
 
     state.visibleCount = BATCH_SIZE;
-    const hasActiveFilter = state.type !== "all" || state.year !== "all" || state.category !== "all" || state.month !== "all" || state.weekday !== "all" || q.length > 0;
+    const hasActiveFilter = state.type !== "all" || state.year !== "all" || state.month !== "all" || state.category !== "all" || q.length > 0;
     els.btnReset.classList.toggle("hidden", !hasActiveFilter);
 
-    renderAllFilters();
+    updateTriggerLabels();
     renderGallery();
   }
 
@@ -168,7 +199,6 @@
         <h3 class="card-title">${escapeHtml(item.title)}</h3>
         <div class="card-meta">
           <span class="mini-pill">${escapeHtml(item.date)}</span>
-          <span class="mini-pill">${escapeHtml(item.weekday_name)}</span>
           <span class="mini-pill">${escapeHtml(item.category)}</span>
         </div>
       </div>
@@ -181,13 +211,13 @@
     const total = state.filtered.length;
     const photos = state.filtered.filter((i) => i.type === "photo").length;
     const videos = total - photos;
-    els.summary.textContent = `${total} resultaten • ${photos} foto's • ${videos} video's`;
+    els.summary.textContent = `${total} items • ${photos} foto's • ${videos} video's`;
 
     els.gallery.innerHTML = "";
     if (total === 0) {
       els.gallery.innerHTML = `
         <div class="loading-card glass-surface">
-          <p>Geen foto's of video's gevonden voor deze filtercombinatie.</p>
+          <p>Geen foto's of video's gevonden voor deze selectie.</p>
         </div>
       `;
       els.loadMoreWrap.classList.add("hidden");
@@ -195,45 +225,10 @@
     }
 
     const slice = state.filtered.slice(0, state.visibleCount);
-
-    if (state.groupBy === "none") {
-      const grid = document.createElement("div");
-      grid.className = "media-grid";
-      slice.forEach((item, idx) => grid.appendChild(createCard(item, idx)));
-      els.gallery.appendChild(grid);
-    } else {
-      const groups = new Map();
-      slice.forEach((item, idx) => {
-        let key = "";
-        if (state.groupBy === "year") key = String(item.year);
-        else if (state.groupBy === "category") key = item.category;
-        else if (state.groupBy === "month") key = `${item.month_name} (${item.year})`;
-        else if (state.groupBy === "weekday") key = item.weekday_name;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push({ item, idx });
-      });
-
-      const entries = Array.from(groups.entries());
-      if (state.groupBy === "weekday") {
-        entries.sort((a, b) => WEEKDAYS_ORDER.indexOf(a[0]) - WEEKDAYS_ORDER.indexOf(b[0]));
-      }
-
-      for (const [label, list] of entries) {
-        const sec = document.createElement("section");
-        sec.className = "group-section";
-        sec.innerHTML = `
-          <div class="group-heading">
-            <h2>${escapeHtml(label)}</h2>
-            <span>${list.length} items</span>
-          </div>
-        `;
-        const grid = document.createElement("div");
-        grid.className = "media-grid";
-        list.forEach(({ item, idx }) => grid.appendChild(createCard(item, idx)));
-        sec.appendChild(grid);
-        els.gallery.appendChild(sec);
-      }
-    }
+    const grid = document.createElement("div");
+    grid.className = "media-grid";
+    slice.forEach((item, idx) => grid.appendChild(createCard(item, idx)));
+    els.gallery.appendChild(grid);
 
     els.loadMoreWrap.classList.toggle("hidden", state.visibleCount >= total);
     if (state.visibleCount < total) {
@@ -253,7 +248,7 @@
     els.modalSourceLink.href = item.post_url || item.full_url;
 
     els.modalMeta.innerHTML = [
-      `${item.weekday_name} ${item.date}`,
+      item.date,
       item.month_name,
       String(item.year),
       item.category,
@@ -322,21 +317,29 @@
       });
     });
 
-    document.querySelectorAll(".group-bar .pill-chip").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".group-bar .pill-chip").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.groupBy = btn.dataset.group;
-        renderGallery();
-      });
+    els.btnOpenYears.addEventListener("click", () => {
+      renderYearsAndMonthsPicker();
+      els.yearsModal.classList.remove("hidden");
+    });
+    els.yearsClose.addEventListener("click", () => els.yearsModal.classList.add("hidden"));
+    els.yearsModal.addEventListener("click", (e) => {
+      if (e.target === els.yearsModal) els.yearsModal.classList.add("hidden");
+    });
+
+    els.btnOpenCategories.addEventListener("click", () => {
+      renderCategoriesPicker();
+      els.categoriesModal.classList.remove("hidden");
+    });
+    els.categoriesClose.addEventListener("click", () => els.categoriesModal.classList.add("hidden"));
+    els.categoriesModal.addEventListener("click", (e) => {
+      if (e.target === els.categoriesModal) els.categoriesModal.classList.add("hidden");
     });
 
     els.btnReset.addEventListener("click", () => {
       state.type = "all";
       state.year = "all";
-      state.category = "all";
       state.month = "all";
-      state.weekday = "all";
+      state.category = "all";
       state.query = "";
       els.searchInput.value = "";
       document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === "all"));
@@ -364,6 +367,8 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeMediaModal();
+        els.yearsModal.classList.add("hidden");
+        els.categoriesModal.classList.add("hidden");
         els.infoModal.classList.add("hidden");
       } else if (!els.mediaModal.classList.contains("hidden")) {
         if (e.key === "ArrowLeft") openMediaModal(state.modalIndex - 1);
