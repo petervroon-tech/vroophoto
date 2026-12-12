@@ -193,79 +193,6 @@ def filter_available_videos(items):
     return [i for i in items if i.get("id") not in bad_ids]
 
 
-def scan_local_uploads(base_dir: str, existing_items: list) -> list:
-    """Scant de lokale uploads/ map voor rechtstreeks op GitHub toegevoegde foto's/video's."""
-    uploads_dir = os.path.join(base_dir, "uploads")
-    if not os.path.isdir(uploads_dir):
-        return existing_items
-
-    import subprocess
-    seen_urls = {i.get("full_url") for i in existing_items}
-    photo_exts = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
-    video_exts = {".mp4", ".mov", ".webm"}
-    added = 0
-
-    for root, _, files in os.walk(uploads_dir):
-        for fname in sorted(files):
-            if fname.startswith(".") or fname.lower() == "readme.md":
-                continue
-            ext = os.path.splitext(fname)[1].lower()
-            if ext not in photo_exts and ext not in video_exts:
-                continue
-            full_path = os.path.join(root, fname)
-            rel_path = os.path.relpath(full_path, base_dir).replace(os.sep, "/")
-            if rel_path in seen_urls:
-                continue
-
-            # Bepaal categorie uit submapnaam
-            rel_sub = os.path.relpath(root, uploads_dir)
-            cat_map = {
-                "Portretten": "Portretten & Emotie",
-                "Muziek & Dans": "Muziek & Dans",
-                "Apeldoorn": "Journalistiek & Stad",
-                "Overig": "Archief & Overig",
-            }
-            category = cat_map.get(rel_sub.split(os.sep)[0], "Archief & Overig") if rel_sub != "." else "Archief & Overig"
-
-            # Haal datum uit git commit of bestandstijd
-            iso_date = datetime.now(timezone.utc).isoformat()
-            try:
-                res = subprocess.run(
-                    ["git", "log", "-1", "--format=%cI", "--", rel_path],
-                    cwd=base_dir,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    check=True,
-                )
-                if res.stdout.strip():
-                    iso_date = res.stdout.strip()
-            except Exception:
-                pass
-
-            df = parse_date_fields(iso_date)
-            title = normalize_filename_title(os.path.splitext(fname)[0]) or "Peter Vroon Upload"
-            seen_urls.add(rel_path)
-            existing_items.append({
-                "id": f"upload-{abs(hash(rel_path)) % 10**9}",
-                "type": "video" if ext in video_exts else "photo",
-                "title": title[:120],
-                **df,
-                "category": category,
-                "source": "GitHub Uploads",
-                "thumb_url": rel_path,
-                "full_url": rel_path,
-                "embed_id": None,
-                "post_url": rel_path,
-                "description": f"Direct toegevoegd in {category}",
-            })
-            added += 1
-
-    if added:
-        print(f"📁 {added} nieuwe uploads uit uploads/ toegevoegd.")
-    return existing_items
-
-
 def main():
     out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
     items = []
@@ -625,8 +552,6 @@ def main():
         except Exception as e:
             print(f"  ⚠️ YouTube RSS fout: {e}")
 
-    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    items = scan_local_uploads(base_dir, items)
     items = filter_available_videos(items)
     items.sort(key=lambda x: x["date"], reverse=True)
 
