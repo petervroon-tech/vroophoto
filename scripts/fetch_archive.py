@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
 Verzamelt foto's en video's van Peter Vroon / Vroonphoto van het internet
-(petervroon.nl, Apeldoorn Direct, YouTube) en bundelt ze per jaar,
-categorie, maand en weekdag in data/archive.json.
+(petervroon.nl, apeldoorndirect.nl media & artikelen, YouTube) en bundelt ze
+per jaar, categorie, maand en weekdag in data/archive.json.
 """
 
-import json
+import concurrent.futures
 import html
+import json
 import os
 import re
 import ssl
-import urllib.request
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timezone
 
 MONTHS_NL = [
     "", "Januari", "Februari", "Maart", "April", "Mei", "Juni",
@@ -29,7 +30,7 @@ HEADERS = {"User-Agent": "VroophotoArchiveBot/1.0 (+https://petervroon-tech.gith
 
 def fetch_json(url: str):
     req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=20, context=CTX) as resp:
+    with urllib.request.urlopen(req, timeout=25, context=CTX) as resp:
         total_pages = int(resp.headers.get("X-WP-TotalPages", "1"))
         data = json.loads(resp.read().decode("utf-8"))
         return data, total_pages
@@ -59,7 +60,7 @@ def parse_date_fields(iso_str: str):
         "year": dt.year,
         "month": dt.month,
         "month_name": MONTHS_NL[dt.month],
-        "weekday": dt.weekday(),  # 0 = Maandag .. 6 = Zondag
+        "weekday": dt.weekday(),
         "weekday_name": WEEKDAYS_NL[dt.weekday()],
     }
 
@@ -72,11 +73,11 @@ def categorize_item(title: str, text: str, url: str, source: str) -> str:
         return "Karelogie & Vlog"
     if any(k in blob for k in ["expo", "expositie", "kiespijn", "levenskunst", "7 deugden", "7 zonden", "backtothefuture", "lensbaby"]):
         return "Exposities & Projecten"
-    if any(k in blob for k in ["dans", "muziek", "music", "blues", "gigant", "concert", "orpheus", "band", "zanger"]):
+    if any(k in blob for k in ["dans", "muziek", "music", "blues", "gigant", "concert", "orpheus", "band", "zanger", "festival", "jazz", "rock", "pop"]):
         return "Muziek & Dans"
     if any(k in blob for k in ["portret", "helpportret", "help & heal", "help-heal", "emotie", "waldenaars", "eline", "lola", "hair"]):
         return "Portretten & Emotie"
-    if source == "Apeldoorn Direct" or "journalistiek" in blob or "apeldoorndirect" in blob:
+    if source.startswith("Apeldoorn Direct") or "journalistiek" in blob or "apeldoorndirect" in blob:
         return "Journalistiek & Stad"
     return "Archief & Overig"
 
@@ -97,14 +98,40 @@ def extract_youtube_ids(html_str: str):
     return found
 
 
+def fetch_wp_paginated(base_url: str, max_workers: int = 6):
+    first_data, total_pages = fetch_json(f"{base_url}&page=1")
+    all_rows = list(first_data)
+    if total_pages <= 1:
+        return all_rows
+
+    def _get(p):
+        try:
+            d, _ = fetch_json(f"{base_url}&page={p}")
+            return d
+        except Exception as e:
+            print(f"  ⚠️ Fout pagina {p}: {e}")
+            return []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
+        for chunk in ex.map(_get, range(2, total_pages + 1)):
+            all_rows.extend(chunk)
+    return all_rows
+
+
+def normalize_filename_title(raw_title: str) -> str:
+    t = raw_title.replace("-", " ").replace("_", " ").strip()
+    t = re.sub(r"\b(apd|pv|scaled)\b", "", t, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def main():
     items = []
     seen_urls = set()
     yt_ids_found = set()
 
-    # 1. Fetch petervroon.nl posts & pages for context + YouTube embeds
+    # 1. petervroon.nl posts & pages
     print("📥 Ophalen petervroon.nl posts & pages...")
-    post_map = {}
+    pv_post_map = {}
     for endpoint in ["posts", "pages"]:
         try:
             data, _ = fetch_json(f"https://petervroon.nl/wp-json/wp/v2/{endpoint}?per_page=100")
@@ -114,7 +141,7 @@ def main():
                 pcontent = p.get("content", {}).get("rendered", "")
                 pexcerpt = clean_text(p.get("excerpt", {}).get("rendered", ""))
                 plink = p.get("link", "")
-                post_map[pid] = {
+                pv_post_map[pid] = {
                     "title": ptitle,
                     "link": plink,
                     "excerpt": pexcerpt or clean_text(pcontent)[:180],
@@ -139,133 +166,133 @@ def main():
                             "description": pexcerpt[:180],
                         })
         except Exception as e:
-            print(f"  ⚠️ {endpoint} fout: {e}")
+            print(f"  ⚠️ petervroon.nl {endpoint} fout: {e}")
 
-    # 2. Fetch all petervroon.nl media (723 items across ~8 pages)
+    # 2. petervroon.nl media
     print("📸 Ophalen petervroon.nl media bibliotheek...")
-    page = 1
-    total_pages = 1
-    while page <= total_pages:
-        try:
-            media_list, total_pages = fetch_json(
-                f"https://petervroon.nl/wp-json/wp/v2/media?per_page=100&page={page}"
-            )
-            print(f"  Pagina {page}/{total_pages}: {len(media_list)} items")
-            for m in media_list:
-                mtype = m.get("media_type", "image")
-                src = m.get("source_url", "")
-                if not src or src in seen_urls:
-                    continue
-                if mtype not in ("image", "video"):
-                    continue
-                seen_urls.add(src)
-                parent = post_map.get(m.get("post"), {})
-                raw_title = clean_text(m.get("title", {}).get("rendered", ""))
-                alt = clean_text(m.get("alt_text", ""))
-                caption = clean_text(m.get("caption", {}).get("rendered", ""))
-                # Maak titel leesbaar als het enkel een bestandsnaam is
-                title = alt or caption or raw_title
-                if re.match(r"^(IMG|DSC|_DSC|P\d|Screenshot|photo|image)[_-]?\d*", title, re.I) and parent.get("title"):
-                    title = f"{parent['title']} ({raw_title})"
-                elif not title:
-                    title = parent.get("title") or "Peter Vroon Foto"
+    pv_media = fetch_wp_paginated("https://petervroon.nl/wp-json/wp/v2/media?per_page=100", max_workers=4)
+    print(f"  petervroon.nl media opgehaald: {len(pv_media)}")
+    for m in pv_media:
+        mtype = m.get("media_type", "image")
+        src = m.get("source_url", "")
+        if not src or src in seen_urls or mtype not in ("image", "video"):
+            continue
+        seen_urls.add(src)
+        parent = pv_post_map.get(m.get("post"), {})
+        raw_title = clean_text(m.get("title", {}).get("rendered", ""))
+        alt = clean_text(m.get("alt_text", ""))
+        caption = clean_text(m.get("caption", {}).get("rendered", ""))
+        title = alt or caption or normalize_filename_title(raw_title)
+        if re.match(r"^(IMG|DSC|_DSC|P\d|Screenshot|photo|image)[ _-]?\d*", title, re.I) and parent.get("title"):
+            title = f"{parent['title']} ({raw_title})"
+        elif not title:
+            title = parent.get("title") or "Peter Vroon Foto"
 
-                sizes = m.get("media_details", {}).get("sizes", {})
-                thumb = (
-                    sizes.get("medium_large", {}).get("source_url")
-                    or sizes.get("medium", {}).get("source_url")
-                    or sizes.get("large", {}).get("source_url")
-                    or src
-                )
-                df = parse_date_fields(m.get("date", "2020-01-01"))
-                cat = categorize_item(title, f"{parent.get('title', '')} {caption}", src, "petervroon.nl")
-                items.append({
-                    "id": f"pv-{m['id']}",
-                    "type": "video" if mtype == "video" else "photo",
-                    "title": title[:120],
-                    **df,
-                    "category": cat,
-                    "source": "petervroon.nl",
-                    "thumb_url": thumb,
-                    "full_url": src,
-                    "embed_id": None,
-                    "post_url": parent.get("link") or src,
-                    "description": (caption or parent.get("excerpt") or "")[:180],
-                })
-            page += 1
-        except Exception as e:
-            print(f"  ⚠️ Media pagina {page} fout: {e}")
-            break
+        sizes = m.get("media_details", {}).get("sizes", {})
+        thumb = (
+            sizes.get("medium_large", {}).get("source_url")
+            or sizes.get("medium", {}).get("source_url")
+            or sizes.get("large", {}).get("source_url")
+            or src
+        )
+        df = parse_date_fields(m.get("date", "2020-01-01"))
+        cat = categorize_item(title, f"{parent.get('title', '')} {caption}", src, "petervroon.nl")
+        items.append({
+            "id": f"pv-{m['id']}",
+            "type": "video" if mtype == "video" else "photo",
+            "title": title[:120],
+            **df,
+            "category": cat,
+            "source": "petervroon.nl",
+            "thumb_url": thumb,
+            "full_url": src,
+            "embed_id": None,
+            "post_url": parent.get("link") or src,
+            "description": (caption or parent.get("excerpt") or "")[:180],
+        })
 
-    # 3. Fetch Apeldoorn Direct articles (Apeldoorn Vroeg + Peter Vroon)
-    print("📰 Ophalen Apeldoorn Direct artikelen & video's...")
-    for query in ["Apeldoorn Vroeg", "Peter Vroon"]:
-        for p in range(1, 4):
-            try:
-                q_enc = urllib.parse.quote(query)
-                posts, tp = fetch_json(
-                    f"https://www.apeldoorndirect.nl/wp-json/wp/v2/posts?search={q_enc}&per_page=50&page={p}&_embed"
-                )
-                for post in posts:
-                    ptitle = clean_text(post.get("title", {}).get("rendered", ""))
-                    plink = post.get("link", "")
-                    pcontent = post.get("content", {}).get("rendered", "")
-                    pexcerpt = clean_text(post.get("excerpt", {}).get("rendered", ""))
-                    df = parse_date_fields(post.get("date", "2020-01-01"))
+    # 3. Apeldoorn Direct artikelen (voor YouTube video's en artikel-koppeling)
+    print("📰 Ophalen Apeldoorn Direct artikelen (Peter Vroon & Apeldoorn Vroeg)...")
+    ad_post_map = {}
+    for query in ["Apeldoorn Vroeg", "Peter Vroon", "Vroonphoto"]:
+        q_enc = urllib.parse.quote(query)
+        posts = fetch_wp_paginated(f"https://www.apeldoorndirect.nl/wp-json/wp/v2/posts?search={q_enc}&per_page=50", max_workers=5)
+        print(f"  Apeldoorn Direct '{query}': {len(posts)} artikelen")
+        for post in posts:
+            pid = post["id"]
+            ptitle = clean_text(post.get("title", {}).get("rendered", ""))
+            plink = post.get("link", "")
+            pcontent = post.get("content", {}).get("rendered", "")
+            pexcerpt = clean_text(post.get("excerpt", {}).get("rendered", ""))
+            ad_post_map[pid] = {"title": ptitle, "link": plink, "excerpt": pexcerpt}
+            df = parse_date_fields(post.get("date", "2020-01-01"))
 
-                    # Check YouTube embeds in article
-                    for yid in extract_youtube_ids(pcontent):
-                        yt_ids_found.add(yid)
-                        yt_url = f"https://www.youtube.com/watch?v={yid}"
-                        if yt_url not in seen_urls:
-                            seen_urls.add(yt_url)
-                            items.append({
-                                "id": f"ad-yt-{yid}",
-                                "type": "video",
-                                "title": ptitle or f"Video {yid}",
-                                **df,
-                                "category": categorize_item(ptitle, pexcerpt, plink, "Apeldoorn Direct"),
-                                "source": "YouTube / Apeldoorn Direct",
-                                "thumb_url": f"https://i.ytimg.com/vi/{yid}/hqdefault.jpg",
-                                "full_url": yt_url,
-                                "embed_id": yid,
-                                "post_url": plink,
-                                "description": pexcerpt[:180],
-                            })
+            for yid in extract_youtube_ids(pcontent):
+                yt_ids_found.add(yid)
+                yt_url = f"https://www.youtube.com/watch?v={yid}"
+                if yt_url not in seen_urls:
+                    seen_urls.add(yt_url)
+                    items.append({
+                        "id": f"ad-yt-{yid}",
+                        "type": "video",
+                        "title": ptitle or f"Video {yid}",
+                        **df,
+                        "category": categorize_item(ptitle, pexcerpt, plink, "Apeldoorn Direct"),
+                        "source": "YouTube / Apeldoorn Direct",
+                        "thumb_url": f"https://i.ytimg.com/vi/{yid}/hqdefault.jpg",
+                        "full_url": yt_url,
+                        "embed_id": yid,
+                        "post_url": plink,
+                        "description": pexcerpt[:180],
+                    })
 
-                    # Featured media image if relevant to Peter Vroon / Apeldoorn Vroeg
-                    if "apeldoorn vroeg" in ptitle.lower() or "peter vroon" in (ptitle + pexcerpt + pcontent).lower():
-                        fmedia = post.get("_embedded", {}).get("wp:featuredmedia", [])
-                        if fmedia and isinstance(fmedia, list) and fmedia[0].get("source_url"):
-                            furl = fmedia[0]["source_url"]
-                            if furl not in seen_urls:
-                                seen_urls.add(furl)
-                                sizes = fmedia[0].get("media_details", {}).get("sizes", {})
-                                thumb = (
-                                    sizes.get("medium_large", {}).get("source_url")
-                                    or sizes.get("medium", {}).get("source_url")
-                                    or furl
-                                )
-                                items.append({
-                                    "id": f"ad-img-{post['id']}",
-                                    "type": "photo",
-                                    "title": ptitle,
-                                    **df,
-                                    "category": categorize_item(ptitle, pexcerpt, plink, "Apeldoorn Direct"),
-                                    "source": "Apeldoorn Direct",
-                                    "thumb_url": thumb,
-                                    "full_url": furl,
-                                    "embed_id": None,
-                                    "post_url": plink,
-                                    "description": pexcerpt[:180],
-                                })
-                if p >= tp:
-                    break
-            except Exception as e:
-                print(f"  ⚠️ Apeldoorn Direct ({query} p{p}) fout: {e}")
-                break
+    # 4. Apeldoorn Direct media bibliotheek (4.000+ foto's van Peter Vroon / Vroonphoto)
+    print("📸 Ophalen Apeldoorn Direct media bibliotheek (Peter Vroon / Vroonphoto)...")
+    ad_media_all = []
+    for query in ["Peter Vroon", "Vroonphoto"]:
+        q_enc = urllib.parse.quote(query)
+        rows = fetch_wp_paginated(f"https://www.apeldoorndirect.nl/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=6)
+        print(f"  Apeldoorn Direct media '{query}': {len(rows)} items")
+        ad_media_all.extend(rows)
 
-    # 4. Resolve YouTube channel ID from discovered videos & fetch RSS feed
+    for m in ad_media_all:
+        mtype = m.get("media_type", "image")
+        src = m.get("source_url", "")
+        if not src or src in seen_urls or mtype not in ("image", "video"):
+            continue
+        raw_title = clean_text(m.get("title", {}).get("rendered", ""))
+        alt = clean_text(m.get("alt_text", ""))
+        caption = clean_text(m.get("caption", {}).get("rendered", ""))
+        blob = f"{raw_title} {alt} {caption} {src}".lower()
+        if not any(k in blob for k in ["vroon", "vroonphoto", "vroophoto"]):
+            continue
+        seen_urls.add(src)
+        parent = ad_post_map.get(m.get("post"), {})
+        title = alt or caption or normalize_filename_title(raw_title) or parent.get("title") or "Peter Vroon (Apeldoorn Direct)"
+        sizes = m.get("media_details", {}).get("sizes", {})
+        thumb = (
+            sizes.get("medium_large", {}).get("source_url")
+            or sizes.get("medium", {}).get("source_url")
+            or sizes.get("large", {}).get("source_url")
+            or src
+        )
+        df = parse_date_fields(m.get("date", "2020-01-01"))
+        cat = categorize_item(title, f"{parent.get('title', '')} {caption}", src, "Apeldoorn Direct")
+        items.append({
+            "id": f"ad-m-{m['id']}",
+            "type": "video" if mtype == "video" else "photo",
+            "title": title[:120],
+            **df,
+            "category": cat,
+            "source": "Apeldoorn Direct",
+            "thumb_url": thumb,
+            "full_url": src,
+            "embed_id": None,
+            "post_url": parent.get("link") or src,
+            "description": (caption or parent.get("excerpt") or "")[:180],
+        })
+
+    # 5. YouTube RSS feed van Peter Vroon
     channel_ids = set()
     for yid in list(yt_ids_found)[:5]:
         try:
@@ -315,13 +342,12 @@ def main():
         except Exception as e:
             print(f"  ⚠️ YouTube RSS fout: {e}")
 
-    # Sorteer nieuwste eerst
     items.sort(key=lambda x: x["date"], reverse=True)
 
     out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     payload = {
-        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "total": len(items),
         "photos": sum(1 for i in items if i["type"] == "photo"),
         "videos": sum(1 for i in items if i["type"] == "video"),
