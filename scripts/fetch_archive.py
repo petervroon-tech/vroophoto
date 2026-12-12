@@ -193,6 +193,61 @@ def filter_available_videos(items):
     return [i for i in items if i.get("id") not in bad_ids]
 
 
+# Voeg hier openbare Telegram-kanaalnamen toe (zonder @ of https://t.me/)
+TELEGRAM_CHANNELS = []
+
+
+def fetch_telegram_channels(channels: list, seen_urls: set) -> list:
+    """Haalt foto's en berichten op uit openbare Telegram-kanalen via t.me/s/<kanaal>."""
+    found_items = []
+    for ch in channels:
+        slug = ch.strip().lstrip("@").replace("https://t.me/s/", "").replace("https://t.me/", "").strip("/")
+        if not slug:
+            continue
+        print(f"✈️ Ophalen Telegram-kanaal @{slug}...")
+        try:
+            page_html = fetch_text(f"https://t.me/s/{slug}")
+        except Exception as e:
+            print(f"  ⚠️ Telegram @{slug} fout: {e}")
+            continue
+
+        # Splits per berichtblok
+        blocks = page_html.split('class="tgme_widget_message ')
+        for blk in blocks[1:]:
+            post_m = re.search(r'data-post="([^"]+)"', blk)
+            post_ref = post_m.group(1) if post_m else f"{slug}/0"
+            post_url = f"https://t.me/{post_ref}"
+
+            date_m = re.search(r'<time[^>]+datetime="([^"]+)"', blk)
+            iso_date = date_m.group(1) if date_m else datetime.now(timezone.utc).isoformat()
+            df = parse_date_fields(iso_date)
+
+            txt_m = re.search(r'class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+            caption = clean_text(txt_m.group(1)) if txt_m else ""
+            title = caption.split(".")[0][:120].strip() if caption else f"Telegram {slug}"
+
+            photo_urls = re.findall(r"tgme_widget_message_photo_wrap[^>]+style=\"[^\"]*background-image:url\('([^']+)'\)", blk)
+            for idx, purl in enumerate(photo_urls):
+                if purl in seen_urls:
+                    continue
+                seen_urls.add(purl)
+                item_title = title if idx == 0 else f"{title} ({idx + 1})"
+                found_items.append({
+                    "id": f"tg-{post_ref.replace('/', '-')}-{idx}",
+                    "type": "photo",
+                    "title": item_title,
+                    **df,
+                    "category": categorize_item(item_title, caption, post_url, "Telegram"),
+                    "source": f"Telegram (@{slug})",
+                    "thumb_url": purl,
+                    "full_url": purl,
+                    "embed_id": None,
+                    "post_url": post_url,
+                    "description": caption[:180],
+                })
+    return found_items
+
+
 def main():
     out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
     items = []
@@ -551,6 +606,12 @@ def main():
                 })
         except Exception as e:
             print(f"  ⚠️ YouTube RSS fout: {e}")
+
+    if TELEGRAM_CHANNELS:
+        tg_items = fetch_telegram_channels(TELEGRAM_CHANNELS, seen_urls)
+        items.extend(tg_items)
+        if tg_items:
+            print(f"  ✈️ {len(tg_items)} Telegram-items toegevoegd.")
 
     items = filter_available_videos(items)
     items.sort(key=lambda x: x["date"], reverse=True)
