@@ -6,7 +6,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-APP_NAME = "Vroophoto"
+APP_NAME = "Vroonphoto"
 DEFAULT_VERSION = "1.0.0"
 
 
