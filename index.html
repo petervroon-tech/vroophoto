@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060913" />
+  <title>Vroophoto — Peter Vroon Foto &amp; Video Archief</title>
+  <meta name="description" content="Alle foto's en video's van Peter Vroon (Vroonphoto) gebundeld per jaar, categorie, maand en weekdag." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="app-header glass-surface">
+    <div class="header-top">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">📸</span>
+        <div>
+          <h1>Vroophoto</h1>
+          <p class="subtitle">Peter Vroon &bull; Foto &amp; Video Archief</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-reset-filters" class="pill-btn subtle hidden" type="button" aria-label="Filters wissen">
+          ↺ Reset
+        </button>
+        <button id="btn-info" class="pill-btn neon" type="button" aria-label="App informatie en versie">
+          ℹ Info
+        </button>
+      </div>
+    </div>
+
+    <div class="search-type-row">
+      <label class="search-pill" aria-label="Zoek in foto's en video's">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="search-input" type="search" placeholder="Zoek op titel, thema of bron..." autocomplete="off" />
+      </label>
+
+      <div class="segmented-pill" role="group" aria-label="Mediatype">
+        <button class="seg-btn active" data-type="all" type="button">Alles</button>
+        <button class="seg-btn" data-type="photo" type="button">Foto's</button>
+        <button class="seg-btn" data-type="video" type="button">Video's</button>
+      </div>
+    </div>
+
+    <div class="group-bar" role="group" aria-label="Bundel weergave">
+      <span class="group-label">Bundel:</span>
+      <button class="pill-chip active" data-group="none" type="button">Tijdlijn</button>
+      <button class="pill-chip" data-group="year" type="button">Per Jaar</button>
+      <button class="pill-chip" data-group="category" type="button">Per Categorie</button>
+      <button class="pill-chip" data-group="month" type="button">Per Maand</button>
+      <button class="pill-chip" data-group="weekday" type="button">Per Weekdag</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <section class="filters-panel glass-surface" aria-label="Archieffilters">
+      <div class="filter-row">
+        <span class="filter-title">Jaar</span>
+        <div id="filter-year" class="pill-strip"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-title">Categorie</span>
+        <div id="filter-category" class="pill-strip"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-title">Maand</span>
+        <div id="filter-month" class="pill-strip"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-title">Weekdag</span>
+        <div id="filter-weekday" class="pill-strip"></div>
+      </div>
+    </section>
+
+    <section class="status-bar" aria-live="polite">
+      <div id="results-summary" class="status-pill">Archief laden...</div>
+    </section>
+
+    <section id="gallery-container" class="gallery-container" aria-label="Foto en video overzicht">
+      <div class="loading-card glass-surface">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Foto's en video's van Peter Vroon worden geladen...</p>
+      </div>
+    </section>
+
+    <div id="load-more-wrap" class="load-more-wrap hidden">
+      <button id="btn-load-more" class="pill-btn neon large" type="button">
+        Toon meer items
+      </button>
+    </div>
+  </main>
+
+  <!-- Lightbox / Video Modal -->
+  <div id="media-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card glass-surface">
+      <div class="modal-header">
+        <span id="modal-type-badge" class="pill-badge">Foto</span>
+        <button id="modal-close" class="pill-btn subtle" type="button" aria-label="Sluiten">✕ Sluiten</button>
+      </div>
+      <div id="modal-media-stage" class="modal-media-stage"></div>
+      <div class="modal-body">
+        <h2 id="modal-title"></h2>
+        <div id="modal-meta" class="modal-meta-pills"></div>
+        <p id="modal-desc" class="modal-desc"></p>
+        <div class="modal-footer-actions">
+          <button id="modal-prev" class="pill-btn subtle" type="button">← Vorige</button>
+          <a id="modal-source-link" class="pill-btn neon" href="#" target="_blank" rel="noopener noreferrer">
+            Bekijk origineel ↗
+          </a>
+          <button id="modal-next" class="pill-btn subtle" type="button">Volgende →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help / Info Modal -->
+  <div id="info-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+    <div class="modal-card info-card glass-surface">
+      <div class="modal-header">
+        <span class="pill-badge actual-badge">✓ Altijd Actueel</span>
+        <button id="info-close" class="pill-btn subtle" type="button" aria-label="Sluiten">✕ Sluiten</button>
+      </div>
+      <div class="modal-body">
+        <h2 id="info-modal-title">Over Vroophoto</h2>
+        <p class="modal-desc">
+          Alle openbare foto's en video's van <strong>Peter Vroon</strong> (<em>Vroonphoto</em>) gebundeld vanaf
+          <code>petervroon.nl</code>, <code>Apeldoorn Direct</code> en <code>YouTube</code> — overzichtelijk
+          gerangschikt per jaar, categorie, maand en weekdag.
+        </p>
+        <div id="version-details" class="version-box">
+          <p>Versie-informatie laden...</p>
+        </div>
+        <ul id="version-features" class="feature-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
