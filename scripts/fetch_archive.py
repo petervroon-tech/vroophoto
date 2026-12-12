@@ -136,6 +136,41 @@ def normalize_filename_title(raw_title: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def is_youtube_video_available(embed_id: str) -> bool:
+    if not embed_id or embed_id == "videoseries":
+        return False
+    url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={embed_id}&format=json"
+    req = urllib.request.Request(url, headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, timeout=10, context=CTX) as resp:
+            return resp.status == 200
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403, 404):
+            return False
+        return True
+    except Exception:
+        return True
+
+
+def filter_available_videos(items):
+    videos = [i for i in items if i.get("type") == "video" and i.get("embed_id")]
+    if not videos:
+        return items
+    bad_ids = set()
+
+    def _check(v):
+        return v["id"], is_youtube_video_available(v["embed_id"])
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        for vid, ok in ex.map(_check, videos):
+            if not ok:
+                bad_ids.add(vid)
+
+    if bad_ids:
+        print(f"🧹 {len(bad_ids)} privé/niet-beschikbare video's verwijderd.")
+    return [i for i in items if i.get("id") not in bad_ids]
+
+
 def main():
     out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
     items = []
@@ -454,6 +489,7 @@ def main():
         except Exception as e:
             print(f"  ⚠️ YouTube RSS fout: {e}")
 
+    items = filter_available_videos(items)
     items.sort(key=lambda x: x["date"], reverse=True)
 
     out_path = os.path.join(os.path.dirname(__file__), "..", "data", "archive.json")
