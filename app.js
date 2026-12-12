@@ -10,6 +10,7 @@
 
   const state = {
     allItems: [],
+    generatedAt: null,
     filtered: [],
     visibleCount: BATCH_SIZE,
     type: "all",
@@ -296,6 +297,7 @@
         <p><strong>App:</strong> ${escapeHtml(v.app_name)} v${escapeHtml(v.version)} (Build ${escapeHtml(v.build)})</p>
         <p><strong>Git Commit:</strong> <code>${escapeHtml(v.git_hash)}</code></p>
         <p><strong>Bijgewerkt:</strong> ${escapeHtml(new Date(v.timestamp).toLocaleString("nl-NL"))}</p>
+        <p><strong>Laatste archiefscan:</strong> ${state.generatedAt ? escapeHtml(new Date(state.generatedAt).toLocaleString("nl-NL")) : "Onbekend"} (${state.allItems.length} items)</p>
       `;
       els.versionFeatures.innerHTML = (v.features || [])
         .map((f) => `<li>${escapeHtml(f)}</li>`)
@@ -376,6 +378,7 @@
       const res = await fetch(`data/archive.json?t=${Date.now()}`);
       const data = await res.json();
       state.allItems = data.items || [];
+      state.generatedAt = data.generated_at || null;
       applyFilters();
     } catch (err) {
       els.gallery.innerHTML = `
