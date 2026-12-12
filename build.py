@@ -57,6 +57,31 @@ def update_version(ci_mode: bool = False, sha: str = "", build_num: str = "") ->
     return data
 
 
+def sync_uploads_into_archive():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    archive_path = os.path.join(base_dir, "data", "archive.json")
+    if not os.path.exists(archive_path):
+        return
+    try:
+        sys.path.insert(0, os.path.join(base_dir, "scripts"))
+        from fetch_archive import scan_local_uploads
+        with open(archive_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        before = len(data.get("items", []))
+        items = scan_local_uploads(base_dir, data.get("items", []))
+        if len(items) != before:
+            items.sort(key=lambda x: x["date"], reverse=True)
+            data["items"] = items
+            data["total"] = len(items)
+            data["photos"] = sum(1 for i in items if i["type"] == "photo")
+            data["videos"] = sum(1 for i in items if i["type"] == "video")
+            data["generated_at"] = datetime.now(timezone.utc).isoformat()
+            with open(archive_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"⚠️ Kon uploads/ niet synchroniseren: {e}")
+
+
 def verify_assets() -> bool:
     required = ["index.html", "app.js", "style.css", "version.json", "data/archive.json", "README.md"]
     base = os.path.dirname(os.path.abspath(__file__))
@@ -72,12 +97,13 @@ def verify_assets() -> bool:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Vroophoto release & integriteitsbuilder")
+    parser = argparse.ArgumentParser(description="Vroonphoto release & integriteitsbuilder")
     parser.add_argument("--ci", action="store_true")
     parser.add_argument("--sha", default="")
     parser.add_argument("--build", dest="build_num", default="")
     args = parser.parse_args()
 
+    sync_uploads_into_archive()
     v = update_version(ci_mode=args.ci, sha=args.sha, build_num=args.build_num)
     print(f"✅ version.json bijgewerkt: {v['app_name']} v{v['version']} Build {v['build']} ({v['git_hash']})")
     if not verify_assets():
