@@ -472,9 +472,9 @@ def main():
         except Exception:
             pass
 
-    # Zoek ook direct op YouTube naar WaldenaarsWereld & De Waldenaars (Peter Vroon)
+    # Zoek ook direct op YouTube naar WaldenaarsWereld, De Waldenaars & Danny & Peter (Peter Vroon)
     yt_search_ids = set()
-    for yq in ["WaldenaarsWereld", "De Waldenaars Peter Vroon"]:
+    for yq in ["WaldenaarsWereld", "De Waldenaars Peter Vroon", "Danny en Peter podcast Peter Vroon", "Danny & Peter De tijdlozen"]:
         try:
             s_html = fetch_text(f"https://www.youtube.com/results?search_query={urllib.parse.quote(yq)}")
             for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', s_html):
@@ -490,7 +490,7 @@ def main():
             o_data, _ = fetch_json(f"https://www.youtube.com/oembed?url={urllib.parse.quote(yt_url)}&format=json")
             author = (o_data.get("author_name") or "").lower()
             vtitle = o_data.get("title") or ""
-            if "vroon" not in author and "waldenaar" not in vtitle.lower():
+            if "vroon" not in author:
                 continue
             w_html = fetch_text(yt_url)
             dm = re.search(r'"publishDate":"(\d{4}-\d{2}-\d{2})', w_html) or re.search(r'itemprop="datePublished" content="(\d{4}-\d{2}-\d{2})', w_html)
