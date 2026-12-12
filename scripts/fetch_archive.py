@@ -461,14 +461,55 @@ def main():
                     "description": (caption or parent.get("excerpt") or "")[:180],
                 })
 
-    # 6. YouTube RSS feed van Peter Vroon
-    channel_ids = set()
+    # 6. YouTube RSS feed van Peter Vroon (incl. eigen kanaal UCvQyJWhwgdnKs30pndTcu3Q)
+    channel_ids = {"UCvQyJWhwgdnKs30pndTcu3Q"}
     for yid in list(yt_ids_found)[:5]:
         try:
             html_page = fetch_text(f"https://www.youtube.com/watch?v={yid}")
             m = re.search(r'"channelId":"(UC[a-zA-Z0-9_-]+)"', html_page)
             if m:
                 channel_ids.add(m.group(1))
+        except Exception:
+            pass
+
+    # Zoek ook direct op YouTube naar WaldenaarsWereld & De Waldenaars (Peter Vroon)
+    yt_search_ids = set()
+    for yq in ["WaldenaarsWereld", "De Waldenaars Peter Vroon"]:
+        try:
+            s_html = fetch_text(f"https://www.youtube.com/results?search_query={urllib.parse.quote(yq)}")
+            for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', s_html):
+                yt_search_ids.add(vid)
+        except Exception as e:
+            print(f"  ⚠️ YouTube zoekopdracht ({yq}) fout: {e}")
+
+    for vid in yt_search_ids:
+        yt_url = f"https://www.youtube.com/watch?v={vid}"
+        if yt_url in seen_urls:
+            continue
+        try:
+            o_data, _ = fetch_json(f"https://www.youtube.com/oembed?url={urllib.parse.quote(yt_url)}&format=json")
+            author = (o_data.get("author_name") or "").lower()
+            vtitle = o_data.get("title") or ""
+            if "vroon" not in author and "waldenaar" not in vtitle.lower():
+                continue
+            w_html = fetch_text(yt_url)
+            dm = re.search(r'"publishDate":"(\d{4}-\d{2}-\d{2})', w_html) or re.search(r'itemprop="datePublished" content="(\d{4}-\d{2}-\d{2})', w_html)
+            pub_date = dm.group(1) if dm else "2023-01-01"
+            seen_urls.add(yt_url)
+            df = parse_date_fields(pub_date)
+            items.append({
+                "id": f"yt-search-{vid}",
+                "type": "video",
+                "title": vtitle,
+                **df,
+                "category": categorize_item(vtitle, vtitle, yt_url, "YouTube"),
+                "source": "YouTube (Peter Vroon)",
+                "thumb_url": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                "full_url": yt_url,
+                "embed_id": vid,
+                "post_url": yt_url,
+                "description": f"YouTube video van {o_data.get('author_name', 'Peter Vroon')}",
+            })
         except Exception:
             pass
 
