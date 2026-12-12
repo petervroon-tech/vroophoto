@@ -136,14 +136,36 @@ def normalize_filename_title(raw_title: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def is_youtube_video_available(embed_id: str) -> bool:
+def check_youtube_video(embed_id: str, item: dict) -> bool:
     if not embed_id or embed_id == "videoseries":
         return False
     url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={embed_id}&format=json"
     req = urllib.request.Request(url, headers=HEADERS)
     try:
         with urllib.request.urlopen(req, timeout=10, context=CTX) as resp:
-            return resp.status == 200
+            if resp.status != 200:
+                return False
+            meta = json.loads(resp.read().decode("utf-8"))
+            author = (meta.get("author_name") or "").lower()
+            yt_title = (meta.get("title") or "").lower()
+            item_title = (item.get("title") or "").lower()
+            item_source = (item.get("source") or "").lower()
+
+            # Alleen video's van Peter Vroon / Vroonphoto zelf (geen externe bands/kanalen zoals bzbo)
+            if "vroon" in author or "vroonphotomotion" in author:
+                return True
+            if item_source == "petervroon.nl":
+                return True
+            if "apeldoorn direct" in author and (
+                "apeldoorn vroeg" in yt_title
+                or "apeldoorn vroeg" in item_title
+                or "peter vroon" in yt_title
+                or "karelogie" in yt_title
+            ):
+                return True
+            if "peter vroon" in yt_title or "karelogie" in yt_title:
+                return True
+            return False
     except urllib.error.HTTPError as e:
         if e.code in (400, 401, 403, 404):
             return False
@@ -159,7 +181,7 @@ def filter_available_videos(items):
     bad_ids = set()
 
     def _check(v):
-        return v["id"], is_youtube_video_available(v["embed_id"])
+        return v["id"], check_youtube_video(v["embed_id"], v)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
         for vid, ok in ex.map(_check, videos):
@@ -167,7 +189,7 @@ def filter_available_videos(items):
                 bad_ids.add(vid)
 
     if bad_ids:
-        print(f"🧹 {len(bad_ids)} privé/niet-beschikbare video's verwijderd.")
+        print(f"🧹 {len(bad_ids)} privé/externe video's verwijderd.")
     return [i for i in items if i.get("id") not in bad_ids]
 
 
