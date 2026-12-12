@@ -321,13 +321,54 @@ def main():
             "description": (caption or parent.get("excerpt") or "")[:180],
         })
 
-    # 5. GIGANT.nl media (concert/muziek foto's van Peter Vroon)
-    print("🎸 Ophalen GIGANT.nl media (Peter Vroon)...")
-    for query in ["Vroon", "petervroon"]:
-        try:
-            q_enc = urllib.parse.quote(query)
-            g_rows = fetch_wp_paginated(f"https://www.gigant.nl/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=3)
-            for m in g_rows:
+    # 5. Regionale dag-/weekbladen, muziekmedia & podia (GIGANT, BluesMagazine, Maxazine, Stedendriehoek, ApeldoornActueel, Apeldoorn.photo)
+    external_wp_sites = [
+        {"name": "GIGANT.nl", "base": "https://www.gigant.nl", "cat": "Muziek & Dans"},
+        {"name": "BluesMagazine.nl", "base": "https://www.bluesmagazine.nl", "cat": "Muziek & Dans"},
+        {"name": "Maxazine.nl", "base": "https://www.maxazine.nl", "cat": "Muziek & Dans"},
+        {"name": "ApeldoornActueel.nl", "base": "https://www.apeldoornactueel.nl", "cat": "Journalistiek & Stad"},
+        {"name": "Nieuwsblad Stedendriehoek", "base": "https://www.stedendriehoek.nl", "cat": "Journalistiek & Stad"},
+        {"name": "Apeldoorn Photo", "base": "https://apeldoorn.photo", "cat": "Exposities & Projecten"},
+    ]
+    strict_pv_re = re.compile(r"(peter[\s._-]*vroon|vroonphoto|vroonphotomotion|bluescafevroon)", re.I)
+
+    for site in external_wp_sites:
+        print(f"🌐 Ophalen {site['name']}...")
+        ext_post_map = {}
+        for pq in ["Peter Vroon", "Vroonphoto"]:
+            q_enc = urllib.parse.quote(pq)
+            posts = fetch_wp_paginated(f"{site['base']}/wp-json/wp/v2/posts?search={q_enc}&per_page=50", max_workers=2)
+            for post in posts:
+                pid = post.get("id")
+                ptitle = clean_text(post.get("title", {}).get("rendered", ""))
+                plink = post.get("link", "")
+                pcontent = post.get("content", {}).get("rendered", "")
+                pexcerpt = clean_text(post.get("excerpt", {}).get("rendered", ""))
+                ext_post_map[pid] = {"title": ptitle, "link": plink, "excerpt": pexcerpt}
+                df = parse_date_fields(post.get("date", "2020-01-01"))
+                for yid in extract_youtube_ids(pcontent):
+                    yt_ids_found.add(yid)
+                    yt_url = f"https://www.youtube.com/watch?v={yid}"
+                    if yt_url not in seen_urls:
+                        seen_urls.add(yt_url)
+                        items.append({
+                            "id": f"ext-yt-{yid}",
+                            "type": "video",
+                            "title": ptitle or f"Video {yid}",
+                            **df,
+                            "category": site["cat"],
+                            "source": f"YouTube / {site['name']}",
+                            "thumb_url": f"https://i.ytimg.com/vi/{yid}/hqdefault.jpg",
+                            "full_url": yt_url,
+                            "embed_id": yid,
+                            "post_url": plink,
+                            "description": pexcerpt[:180],
+                        })
+
+        for mq in ["Peter Vroon", "Vroonphoto", "Vroon"]:
+            q_enc = urllib.parse.quote(mq)
+            m_rows = fetch_wp_paginated(f"{site['base']}/wp-json/wp/v2/media?search={q_enc}&per_page=100", max_workers=2)
+            for m in m_rows:
                 mtype = m.get("media_type", "image")
                 src = m.get("source_url", "")
                 if not src or src in seen_urls or mtype not in ("image", "video"):
@@ -335,11 +376,12 @@ def main():
                 raw_title = clean_text(m.get("title", {}).get("rendered", ""))
                 alt = clean_text(m.get("alt_text", ""))
                 caption = clean_text(m.get("caption", {}).get("rendered", ""))
-                blob = f"{raw_title} {alt} {caption} {src}".lower()
-                if not any(k in blob for k in ["vroon", "vroonphoto", "vroophoto"]):
+                blob = f"{raw_title} {alt} {caption} {src}"
+                if not strict_pv_re.search(blob):
                     continue
                 seen_urls.add(src)
-                title = alt or caption or normalize_filename_title(raw_title) or "GIGANT Apeldoorn (Peter Vroon)"
+                parent = ext_post_map.get(m.get("post"), {})
+                title = alt or caption or normalize_filename_title(raw_title) or parent.get("title") or f"{site['name']} (Peter Vroon)"
                 sizes = m.get("media_details", {}).get("sizes", {})
                 thumb = (
                     sizes.get("medium_large", {}).get("source_url")
@@ -347,22 +389,20 @@ def main():
                     or sizes.get("large", {}).get("source_url")
                     or src
                 )
-                df = parse_date_fields(m.get("date", "2024-01-01"))
+                df = parse_date_fields(m.get("date", "2020-01-01"))
                 items.append({
-                    "id": f"gigant-{m['id']}",
+                    "id": f"ext-{site['name'][:4].lower()}-{m['id']}",
                     "type": "video" if mtype == "video" else "photo",
                     "title": title[:120],
                     **df,
-                    "category": "Muziek & Dans",
-                    "source": "GIGANT.nl",
+                    "category": site["cat"],
+                    "source": site["name"],
                     "thumb_url": thumb,
                     "full_url": src,
                     "embed_id": None,
-                    "post_url": m.get("link") or src,
-                    "description": caption[:180],
+                    "post_url": parent.get("link") or m.get("link") or src,
+                    "description": (caption or parent.get("excerpt") or "")[:180],
                 })
-        except Exception as e:
-            print(f"  ⚠️ GIGANT.nl ({query}) fout: {e}")
 
     # 6. YouTube RSS feed van Peter Vroon
     channel_ids = set()
