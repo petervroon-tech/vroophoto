@@ -81,8 +81,13 @@ def categorize_item(title: str, text: str, url: str, source: str) -> str:
         return "Karelogie & Vlog"
     if any(k in blob for k in ["expo", "expositie", "kiespijn", "levenskunst", "7 deugden", "7 zonden", "backtothefuture", "lensbaby"]):
         return "Exposities & Projecten"
-    if any(k in blob for k in ["dans", "muziek", "music", "blues", "gigant", "concert", "orpheus", "band", "zanger", "festival", "jazz", "rock", "pop"]):
-        return "Muziek & Dans"
+    if any(k in blob for k in [
+        "dans", "muziek", "music", "blues", "bluescafe", "gigant", "concert", "orpheus",
+        "band", "zanger", "zangeres", "singer", "festival", "jazz", "rock", "pop",
+        "gitaar", "guitar", "optreden", "podium", "album", "vinyl", "saxofoon", "piano",
+        "orkest", "koor", "hedon", "paradiso", "tivoli", "drummer", "bassist"
+    ]):
+        return "Muziek"
     if any(k in blob for k in ["portret", "helpportret", "help & heal", "help-heal", "emotie", "waldenaars", "eline", "lola", "hair"]):
         return "Portretten & Emotie"
     if source.startswith("Apeldoorn Direct") or "journalistiek" in blob or "apeldoorndirect" in blob:
@@ -435,9 +440,9 @@ def main():
 
     # 5. Regionale dag-/weekbladen, muziekmedia & podia (GIGANT, BluesMagazine, Maxazine, Stedendriehoek, ApeldoornActueel, Apeldoorn.photo)
     external_wp_sites = [
-        {"name": "GIGANT.nl", "base": "https://www.gigant.nl", "cat": "Muziek & Dans"},
-        {"name": "BluesMagazine.nl", "base": "https://www.bluesmagazine.nl", "cat": "Muziek & Dans"},
-        {"name": "Maxazine.nl", "base": "https://www.maxazine.nl", "cat": "Muziek & Dans"},
+        {"name": "GIGANT.nl", "base": "https://www.gigant.nl", "cat": "Muziek"},
+        {"name": "BluesMagazine.nl", "base": "https://www.bluesmagazine.nl", "cat": "Muziek"},
+        {"name": "Maxazine.nl", "base": "https://www.maxazine.nl", "cat": "Muziek"},
         {"name": "ApeldoornActueel.nl", "base": "https://www.apeldoornactueel.nl", "cat": "Journalistiek & Stad"},
         {"name": "Nieuwsblad Stedendriehoek", "base": "https://www.stedendriehoek.nl", "cat": "Journalistiek & Stad"},
         {"name": "Apeldoorn Photo", "base": "https://apeldoorn.photo", "cat": "Exposities & Projecten"},

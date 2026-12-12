@@ -2,8 +2,8 @@
   "app_name": "Vroonphoto",
   "version": "1.0.0",
   "build": 1,
-  "timestamp": "2026-12-12T19:12:18.108351+00:00",
-  "git_hash": "4f9bebb",
+  "timestamp": "2026-12-12T19:16:20.830656+00:00",
+  "git_hash": "f26ddb5",
   "features": [
     "📸 Compleet foto- & video-archief van Peter Vroon (Vroonphoto)",
     "📅 Overzichtelijk filteren per Jaar, Categorie, Maand en Weekdag",
