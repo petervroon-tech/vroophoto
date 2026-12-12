@@ -194,7 +194,7 @@ def filter_available_videos(items):
 
 
 # Voeg hier openbare Telegram-kanaalnamen toe (zonder @ of https://t.me/)
-TELEGRAM_CHANNELS = []
+TELEGRAM_CHANNELS = ["vroonphoto_archief"]
 
 
 def fetch_telegram_channels(channels: list, seen_urls: set) -> list:
