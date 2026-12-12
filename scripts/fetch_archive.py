@@ -78,7 +78,7 @@ def categorize_item(title: str, text: str, url: str, source: str) -> str:
     if "apeldoorn vroeg" in blob or "apeldoorn-vroeg" in blob:
         return "Apeldoorn Vroeg"
     if "karelogie" in blob or "karel" in blob:
-        return "Karelogie & Vlog"
+        return "Karelogie"
     if any(k in blob for k in ["expo", "expositie", "kiespijn", "levenskunst", "7 deugden", "7 zonden", "backtothefuture", "lensbaby"]):
         return "Exposities & Projecten"
     if any(k in blob for k in [
@@ -534,7 +534,16 @@ def main():
 
     # Zoek ook direct op YouTube naar WaldenaarsWereld, De Waldenaars & Danny & Peter (Peter Vroon)
     yt_search_ids = set()
-    for yq in ["WaldenaarsWereld", "De Waldenaars Peter Vroon", "Danny en Peter podcast Peter Vroon", "Danny & Peter De tijdlozen"]:
+    for yq in [
+        "WaldenaarsWereld",
+        "De Waldenaars Peter Vroon",
+        "Danny en Peter podcast Peter Vroon",
+        "Danny & Peter De tijdlozen",
+        "Karelogie",
+        "Karelogie Peter Vroon",
+        "Karel spreekt Peter Vroon",
+        "Karel in gesprek Peter Vroon",
+    ]:
         try:
             s_html = fetch_text(f"https://www.youtube.com/results?search_query={urllib.parse.quote(yq)}")
             for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', s_html):
