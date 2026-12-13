@@ -323,11 +323,13 @@ def main():
         src = m.get("source_url", "")
         if not src or src in seen_urls or mtype not in ("image", "video"):
             continue
-        seen_urls.add(src)
-        parent = pv_post_map.get(m.get("post"), {})
         raw_title = clean_text(m.get("title", {}).get("rendered", ""))
         alt = clean_text(m.get("alt_text", ""))
         caption = clean_text(m.get("caption", {}).get("rendered", ""))
+        if "portfolio caption" in f"{raw_title} {alt} {caption}".lower():
+            continue
+        seen_urls.add(src)
+        parent = pv_post_map.get(m.get("post"), {})
         title = alt or caption or normalize_filename_title(raw_title)
         if re.match(r"^(IMG|DSC|_DSC|P\d|Screenshot|photo|image)[ _-]?\d*", title, re.I) and parent.get("title"):
             title = f"{parent['title']} ({raw_title})"
