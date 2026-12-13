@@ -179,6 +179,50 @@ def check_youtube_video(embed_id: str, item: dict) -> bool:
         return True
 
 
+def _photo_base_key(url: str) -> str:
+    fname = os.path.basename(url.split("?")[0]).lower()
+    fname = re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", fname)
+    fname = re.sub(r"-e\d{10,}(?=\.[a-z]+$)", "", fname)
+    fname = re.sub(r"-scaled(?=\.[a-z]+$)", "", fname)
+    return fname
+
+
+def _get_remote_file_size(url: str) -> int:
+    try:
+        req = urllib.request.Request(url, method="HEAD", headers=HEADERS)
+        with urllib.request.urlopen(req, timeout=8, context=CTX) as resp:
+            return int(resp.headers.get("Content-Length", "0") or "0")
+    except Exception:
+        return 0
+
+
+def deduplicate_photos(items: list) -> list:
+    """Verwijdert dubbele foto's en behoudt alleen de versie met de hoogste resolutie/bestandsgrootte."""
+    import collections
+    by_key = collections.defaultdict(list)
+    for it in items:
+        if it.get("type") == "photo" and it.get("full_url"):
+            by_key[_photo_base_key(it["full_url"])].append(it)
+
+    remove_ids = set()
+    for group in by_key.values():
+        if len(group) <= 1:
+            continue
+        scored = []
+        for it in group:
+            u = it["full_url"]
+            sz = _get_remote_file_size(u)
+            is_orig = 0 if re.search(r"(-scaled|-e\d{10,}|-\d+x\d+)\.[a-z]+$", u, re.I) else 1
+            scored.append((sz, is_orig, it))
+        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        for _, _, loser in scored[1:]:
+            remove_ids.add(loser["id"])
+
+    if remove_ids:
+        print(f"🖼️ {len(remove_ids)} dubbele foto's met lagere resolutie verwijderd.")
+    return [i for i in items if i.get("id") not in remove_ids]
+
+
 def filter_available_videos(items):
     videos = [i for i in items if i.get("type") == "video" and i.get("embed_id")]
     if not videos:
@@ -629,6 +673,7 @@ def main():
         if tg_items:
             print(f"  ✈️ {len(tg_items)} Telegram-items toegevoegd.")
 
+    items = deduplicate_photos(items)
     items = filter_available_videos(items)
     items.sort(key=lambda x: x["date"], reverse=True)
 
